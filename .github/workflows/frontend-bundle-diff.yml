@@ -27,7 +27,9 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-
+    env:
+      # Allow Yarn lockfile npm: aliases on pull_request (otherwise hardened mode skips them).
+      YARN_ENABLE_HARDENED_MODE: "0"
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
