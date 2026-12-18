@@ -27,7 +27,9 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-
+    env:
+      # Allow Yarn lockfile npm: aliases on pull_request (otherwise hardened mode skips them).
+      YARN_ENABLE_HARDENED_MODE: "0"
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,6 +138,7 @@ jobs:
       run: |
         set -euo pipefail
         echo "baseline_bytes=$(wc -c < "${BASELINE_JSON}") current_bytes=$(wc -c < /tmp/rsdoctor-current.json)"
+        node -e "const b=require('${BASELINE_JSON}');const c=require('/tmp/rsdoctor-current.json');const n=e=>(e.data?.errors||[]).filter(x=>x.code==='E1001').map(x=>x.packages?.map(p=>p.target?.name).join('+'));console.log('baseline_E1001',n(b));console.log('current_E1001',n(c));"
         node hack/rsdoctor-alert-diff.mjs \
           --current /tmp/rsdoctor-current.json \
           --baseline "${BASELINE_JSON}" \
