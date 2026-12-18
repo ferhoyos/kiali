@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
-import { Buffer as BufferNew } from 'safe-buffer';
-import { Buffer as BufferOld } from 'safe-buffer-old';
+import { Buffer as SafeBufferNew } from 'safe-buffer';
+import { Buffer as SafeBufferOld } from 'safe-buffer-old';
 import { globalStyle } from 'styles/GlobalStyle';
 // Must use react-router/dom so RouterProvider wires ReactDOM.flushSync.
 // Without it, navigate(..., { flushSync: true }) is a no-op and React 18 can
@@ -17,10 +17,10 @@ import '@patternfly/patternfly/patternfly-addons.css';
 // i18n
 import './i18n';
 
-// Fork Rsdoctor workflow test (ferhoyos/kiali#14): bundle two safe-buffer versions for duplicate-package alert demo.
-globalThis.__kialiRsdoctorSafeBufferTest = [
-  BufferNew.from([1, 2, 3]).toString('hex'),
-  BufferOld.from([4, 5, 6]).toString('hex')
+// Fork test PR #14: yarn.lock pins safe-buffer@5.1.2 and @5.2.1 in the shipped bundle.
+globalThis.__kialiRsdoctorSafeBufferDupTest = [
+  SafeBufferNew.from([1]).toString('hex'),
+  SafeBufferOld.from([2]).toString('hex')
 ];
 
 // Use the locally bundled monaco-editor instead of fetching from cdn.jsdelivr.net.

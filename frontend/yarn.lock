@@ -1601,6 +1601,7 @@ __metadata:
     "@testing-library/user-event": "npm:^14.6.1"
     "@types/js-yaml": "npm:^4.0.9"
     "@types/lodash-es": "npm:4.17.x"
+    "@types/ms": "npm:^2"
     "@types/node": "npm:^24.0.0"
     "@types/react": "npm:^18.3.23"
     "@types/react-dom": "npm:^18.3.7"
@@ -3693,7 +3694,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/ms@npm:*":
+"@types/ms@npm:*, @types/ms@npm:^2":
   version: 2.1.0
   resolution: "@types/ms@npm:2.1.0"
   checksum: 10c0/5ce692ffe1549e1b827d99ef8ff71187457e0eb44adbae38fdf7b9a74bae8d20642ee963c14516db1d35fa2652e65f47680fdf679dcbde52bbfadd021f497225

@@ -13,7 +13,7 @@
   "homepage-comment": [
     "*Do not* change this setting if you wish run Kiali under different server root.",
     "Instead update 'web_root' in Kaili config map in OpenShift console.",
-    "Fork-only Rsdoctor bundle diff test (safe-buffer demo v3); remove before upstream merge."
+    "Fork-only Rsdoctor bundle diff test (yarn.lock safe-buffer duplicate); remove before upstream merge."
   ],
   "bugs": {
     "url": "https://github.com/kiali/kiali/issues"
@@ -158,6 +158,7 @@
     "@testing-library/user-event": "^14.6.1",
     "@types/js-yaml": "^4.0.9",
     "@types/lodash-es": "4.17.x",
+    "@types/ms": "^2",
     "@types/node": "^24.0.0",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
