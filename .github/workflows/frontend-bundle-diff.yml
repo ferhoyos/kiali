@@ -1,4 +1,4 @@
-name: Frontend bundle diff (Rsdoctor)
+name: Rsdoctor Bundle Diff Analysis
 
 on:
   pull_request:
@@ -25,11 +25,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-      issues: write
       pull-requests: write
-    env:
-      # Allow Yarn lockfile npm: aliases on pull_request (otherwise hardened mode skips them).
-      YARN_ENABLE_HARDENED_MODE: "0"
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +36,7 @@ jobs:
       run: corepack enable
 
     - name: Setup Node.js
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: "24"
         cache: yarn
@@ -48,14 +44,7 @@ jobs:
 
     - name: Build frontend with Rsdoctor (CI JSON)
       working-directory: frontend
-      run: |
-        rm -rf node_modules
-        yarn install --immutable
-        yarn run build:rsdoctor:ci
-
-    - name: Preserve Rsdoctor JSON for alert diff (PR)
-      if: github.event_name == 'pull_request'
-      run: cp frontend/build/rsdoctor-data.json /tmp/rsdoctor-current.json
+      run: yarn install --immutable && yarn run build:rsdoctor:ci
 
     - name: Bundle diff report (PR comment and artifacts)
       uses: web-infra-dev/rsdoctor-action@d5bda00d0d6e966f75130e0634502ce63dc7b9d8 # v1.2.1
@@ -63,117 +52,3 @@ jobs:
         enable_ai_analysis: false
         file_path: frontend/build/rsdoctor-data.json
         target_branch: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.event.repository.default_branch }}
-
-    - name: Resolve baseline Rsdoctor JSON (PR)
-      if: github.event_name == 'pull_request'
-      env:
-        GH_TOKEN: ${{ github.token }}
-        TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
-      run: |
-        set -euo pipefail
-        mkdir -p /tmp/rsdoctor-baseline
-        BASELINE_JSON=/tmp/rsdoctor-baseline/rsdoctor-data.json
-        BASE_COMMIT=""
-        SHORT=""
-
-        ACTION_BASE=$(find "${GITHUB_WORKSPACE}" -type f -path '*/temp-artifact/*/rsdoctor-data.json' 2>/dev/null | head -1)
-        if [ -n "${ACTION_BASE}" ]; then
-          cp "${ACTION_BASE}" "${BASELINE_JSON}"
-          echo "Using rsdoctor-action baseline: ${ACTION_BASE}"
-        else
-          git fetch origin "${TARGET_BRANCH}"
-          WF_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/frontend-bundle-diff.yml" --jq .id)
-          RUN_ID=""
-
-          for CANDIDATE in $(git rev-list -n 30 "origin/${TARGET_BRANCH}"); do
-            CANDIDATE_RUN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?head_sha=${CANDIDATE}&status=completed&per_page=5" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success" and .event != "pull_request")] | .[0].id')
-            if [ -n "${CANDIDATE_RUN}" ] && [ "${CANDIDATE_RUN}" != "null" ]; then
-              BASE_COMMIT="${CANDIDATE}"
-              RUN_ID="${CANDIDATE_RUN}"
-              break
-            fi
-          done
-
-          if [ -z "${RUN_ID}" ] || [ "${RUN_ID}" = "null" ]; then
-            echo "No successful baseline workflow run on ${TARGET_BRANCH}; skipping alert diff."
-            echo "baseline_json=" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
-
-          SHORT="${BASE_COMMIT:0:10}"
-          ARTIFACT_NAME="rsdoctor-db124db7-${SHORT}"
-          DL_DIR=/tmp/rsdoctor-baseline-dl
-          rm -rf "${DL_DIR}"
-          mkdir -p "${DL_DIR}"
-          if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${ARTIFACT_NAME}" --dir "${DL_DIR}"; then
-            gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir "${DL_DIR}"
-          fi
-          DOWNLOADED=$(find "${DL_DIR}" -name 'rsdoctor-data.json' -print -quit)
-          if [ -z "${DOWNLOADED}" ]; then
-            echo "Baseline rsdoctor-data.json not found in artifact; skipping alert diff."
-            echo "baseline_json=" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
-          cp "${DOWNLOADED}" "${BASELINE_JSON}"
-        fi
-
-        if [ -z "${SHORT}" ]; then
-          git fetch origin "${TARGET_BRANCH}"
-          BASE_COMMIT=$(git rev-parse "origin/${TARGET_BRANCH}")
-          SHORT="${BASE_COMMIT:0:10}"
-        fi
-
-        echo "baseline_bytes=$(wc -c < "${BASELINE_JSON}")"
-        echo "baseline_json=${BASELINE_JSON}" >> "${GITHUB_OUTPUT}"
-        echo "baseline_commit=${SHORT}" >> "${GITHUB_OUTPUT}"
-      id: rsdoctor_baseline
-
-    - name: Generate new bundle alerts markdown (PR)
-      if: github.event_name == 'pull_request' && steps.rsdoctor_baseline.outputs.baseline_json != ''
-      env:
-        BASELINE_JSON: ${{ steps.rsdoctor_baseline.outputs.baseline_json }}
-        BASELINE_COMMIT: ${{ steps.rsdoctor_baseline.outputs.baseline_commit }}
-        BASELINE_BRANCH: ${{ github.event.pull_request.base.ref }}
-      run: |
-        set -euo pipefail
-        echo "baseline_bytes=$(wc -c < "${BASELINE_JSON}") current_bytes=$(wc -c < /tmp/rsdoctor-current.json)"
-        node -e "const b=require('${BASELINE_JSON}');const c=require('/tmp/rsdoctor-current.json');const n=e=>(e.data?.errors||[]).filter(x=>x.code==='E1001').map(x=>x.packages?.map(p=>p.target?.name).join('+'));console.log('baseline_E1001',n(b));console.log('current_E1001',n(c));"
-        node hack/rsdoctor-alert-diff.mjs \
-          --current /tmp/rsdoctor-current.json \
-          --baseline "${BASELINE_JSON}" \
-          --baseline-ref "\`${BASELINE_COMMIT}\` on ${BASELINE_BRANCH}" \
-          > /tmp/rsdoctor-alert-comment.md
-        cat /tmp/rsdoctor-alert-comment.md
-
-    - name: Post new bundle alerts comment (PR)
-      if: github.event_name == 'pull_request' && steps.rsdoctor_baseline.outputs.baseline_json != ''
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      with:
-        script: |
-          const fs = require('fs');
-          const markdown = fs.readFileSync('/tmp/rsdoctor-alert-comment.md', 'utf8');
-          const prefix = '## Rsdoctor New Bundle Alerts';
-          const { data: comments } = await github.rest.issues.listComments({
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            issue_number: context.payload.pull_request.number,
-            per_page: 100
-          });
-          const existing = comments.find(c => c.body?.startsWith(prefix));
-          const params = {
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: markdown
-          };
-          if (existing) {
-            await github.rest.issues.updateComment({
-              ...params,
-              comment_id: existing.id
-            });
-          } else {
-            await github.rest.issues.createComment({
-              ...params,
-              issue_number: context.payload.pull_request.number
-            });
-          }
