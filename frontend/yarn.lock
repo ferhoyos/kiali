@@ -1593,7 +1593,7 @@ __metadata:
     "@rsbuild/plugin-react": "npm:^2.1.0"
     "@rsbuild/plugin-sass": "npm:^2.0.1"
     "@rsbuild/plugin-svgr": "npm:^2.0.5"
-    "@rsdoctor/core": "npm:^2.0.4"
+    "@rsdoctor/core": "npm:^2.0.5"
     "@rstest/adapter-rsbuild": "npm:^0.12.1"
     "@rstest/core": "npm:^0.12.1"
     "@testing-library/jest-dom": "npm:^6.9.1"
@@ -2556,7 +2556,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rsdoctor/core@npm:^2.0.4":
+"@rsdoctor/core@npm:^2.0.5":
   version: 2.0.5
   resolution: "@rsdoctor/core@npm:2.0.5"
   dependencies:

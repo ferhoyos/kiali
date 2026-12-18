@@ -149,7 +149,7 @@
     "@rsbuild/plugin-react": "^2.1.0",
     "@rsbuild/plugin-sass": "^2.0.1",
     "@rsbuild/plugin-svgr": "^2.0.5",
-    "@rsdoctor/core": "^2.0.4",
+    "@rsdoctor/core": "^2.0.5",
     "@rstest/adapter-rsbuild": "^0.12.1",
     "@rstest/core": "^0.12.1",
     "@testing-library/jest-dom": "^6.9.1",
