@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
-import moment from 'moment';
+import { Buffer as BufferNew } from 'safe-buffer';
+import { Buffer as BufferOld } from 'safe-buffer-old';
 import { globalStyle } from 'styles/GlobalStyle';
 // Must use react-router/dom so RouterProvider wires ReactDOM.flushSync.
 // Without it, navigate(..., { flushSync: true }) is a no-op and React 18 can
@@ -16,9 +17,9 @@ import '@patternfly/patternfly/patternfly-addons.css';
 // i18n
 import './i18n';
 
-// Fork Rsdoctor workflow test (ferhoyos/kiali#14): pulls moment into the main bundle for CI diff demo.
-if (!moment('1970-01-01', 'YYYY-MM-DD', true).isValid()) {
-  throw new Error('moment sanity check failed');
+// Fork Rsdoctor workflow test (ferhoyos/kiali#14): bundle two safe-buffer versions for duplicate-package alert demo.
+if (!BufferNew.from || !BufferOld.from) {
+  throw new Error('safe-buffer sanity check failed');
 }
 
 // Use the locally bundled monaco-editor instead of fetching from cdn.jsdelivr.net.
