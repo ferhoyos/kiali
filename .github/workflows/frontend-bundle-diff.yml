@@ -54,3 +54,95 @@ jobs:
         enable_ai_analysis: false
         file_path: frontend/build/rsdoctor-data.json
         target_branch: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.event.repository.default_branch }}
+
+    - name: Download baseline Rsdoctor JSON (PR)
+      if: github.event_name == 'pull_request'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+      run: |
+        set -euo pipefail
+        git fetch origin "${TARGET_BRANCH}"
+        BASE_COMMIT=$(git rev-parse "origin/${TARGET_BRANCH}")
+        SHORT="${BASE_COMMIT:0:10}"
+        ARTIFACT_NAME="rsdoctor-db124db7-${SHORT}"
+
+        WF_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/frontend-bundle-diff.yml" --jq .id)
+        RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?head_sha=${BASE_COMMIT}&status=completed&per_page=5" \
+          --jq '[.workflow_runs[] | select(.conclusion == "success")] | .[0].id')
+
+        if [ -z "${RUN_ID}" ] || [ "${RUN_ID}" = "null" ]; then
+          echo "No successful baseline workflow run for ${BASE_COMMIT}; skipping alert diff."
+          echo "baseline_json=" >> "${GITHUB_OUTPUT}"
+          exit 0
+        fi
+
+        mkdir -p /tmp/rsdoctor-baseline
+        if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${ARTIFACT_NAME}" --dir /tmp/rsdoctor-baseline; then
+          gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir /tmp/rsdoctor-baseline
+        fi
+
+        BASELINE_JSON=$(find /tmp/rsdoctor-baseline -name 'rsdoctor-data.json' -print -quit)
+        if [ -z "${BASELINE_JSON}" ]; then
+          echo "Baseline rsdoctor-data.json not found in artifact; skipping alert diff."
+          echo "baseline_json=" >> "${GITHUB_OUTPUT}"
+          exit 0
+        fi
+
+        echo "Using baseline JSON: ${BASELINE_JSON} (commit ${SHORT})"
+        echo "baseline_json=${BASELINE_JSON}" >> "${GITHUB_OUTPUT}"
+        echo "baseline_commit=${SHORT}" >> "${GITHUB_OUTPUT}"
+      id: rsdoctor_baseline
+
+    - name: Post new bundle alerts comment (PR)
+      if: github.event_name == 'pull_request' && steps.rsdoctor_baseline.outputs.baseline_json != ''
+      uses: actions/github-script@ed597411d8f924b68a0afc9aac5df66c28ed5304 # v8.0.0
+      env:
+        BASELINE_JSON: ${{ steps.rsdoctor_baseline.outputs.baseline_json }}
+        BASELINE_COMMIT: ${{ steps.rsdoctor_baseline.outputs.baseline_commit }}
+        BASELINE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        CURRENT_JSON: frontend/build/rsdoctor-data.json
+      with:
+        script: |
+          const { execFileSync } = require('child_process');
+          const path = require('path');
+
+          const baselineRef = `\`${process.env.BASELINE_COMMIT}\` on ${process.env.BASELINE_BRANCH}`;
+          const markdown = execFileSync(
+            'node',
+            [
+              path.join(process.env.GITHUB_WORKSPACE, 'hack/rsdoctor-alert-diff.mjs'),
+              '--current',
+              path.join(process.env.GITHUB_WORKSPACE, process.env.CURRENT_JSON),
+              '--baseline',
+              process.env.BASELINE_JSON,
+              '--baseline-ref',
+              baselineRef
+            ],
+            { encoding: 'utf8', cwd: process.env.GITHUB_WORKSPACE }
+          );
+
+          const prefix = '## Rsdoctor New Bundle Alerts';
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.payload.pull_request.number,
+            per_page: 100
+          });
+          const existing = comments.find(c => c.body?.startsWith(prefix));
+          const params = {
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: markdown
+          };
+          if (existing) {
+            await github.rest.issues.updateComment({
+              ...params,
+              comment_id: existing.id
+            });
+          } else {
+            await github.rest.issues.createComment({
+              ...params,
+              issue_number: context.payload.pull_request.number
+            });
+          }
