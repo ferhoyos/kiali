@@ -48,6 +48,10 @@ jobs:
       working-directory: frontend
       run: yarn install --immutable && yarn run build:rsdoctor:ci
 
+    - name: Preserve Rsdoctor JSON for alert diff (PR)
+      if: github.event_name == 'pull_request'
+      run: cp frontend/build/rsdoctor-data.json /tmp/rsdoctor-current.json
+
     - name: Bundle diff report (PR comment and artifacts)
       uses: web-infra-dev/rsdoctor-action@d5bda00d0d6e966f75130e0634502ce63dc7b9d8 # v1.2.1
       with:
@@ -70,7 +74,7 @@ jobs:
 
         for CANDIDATE in $(git rev-list -n 30 "origin/${TARGET_BRANCH}"); do
           CANDIDATE_RUN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?head_sha=${CANDIDATE}&status=completed&per_page=5" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | .[0].id')
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and .event != "pull_request")] | .[0].id')
           if [ -n "${CANDIDATE_RUN}" ] && [ "${CANDIDATE_RUN}" != "null" ]; then
             BASE_COMMIT="${CANDIDATE}"
             RUN_ID="${CANDIDATE_RUN}"
@@ -111,7 +115,7 @@ jobs:
         BASELINE_JSON: ${{ steps.rsdoctor_baseline.outputs.baseline_json }}
         BASELINE_COMMIT: ${{ steps.rsdoctor_baseline.outputs.baseline_commit }}
         BASELINE_BRANCH: ${{ github.event.pull_request.base.ref }}
-        CURRENT_JSON: frontend/build/rsdoctor-data.json
+        CURRENT_JSON: /tmp/rsdoctor-current.json
       with:
         script: |
           const { execFileSync } = require('child_process');
@@ -123,7 +127,7 @@ jobs:
             [
               path.join(process.env.GITHUB_WORKSPACE, 'hack/rsdoctor-alert-diff.mjs'),
               '--current',
-              path.join(process.env.GITHUB_WORKSPACE, process.env.CURRENT_JSON),
+              process.env.CURRENT_JSON,
               '--baseline',
               process.env.BASELINE_JSON,
               '--baseline-ref',
