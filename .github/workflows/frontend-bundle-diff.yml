@@ -98,11 +98,13 @@ jobs:
 
           SHORT="${BASE_COMMIT:0:10}"
           ARTIFACT_NAME="rsdoctor-db124db7-${SHORT}"
-          rm -rf /tmp/rsdoctor-baseline/*
-          if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${ARTIFACT_NAME}" --dir /tmp/rsdoctor-baseline; then
-            gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir /tmp/rsdoctor-baseline
+          DL_DIR=/tmp/rsdoctor-baseline-dl
+          rm -rf "${DL_DIR}"
+          mkdir -p "${DL_DIR}"
+          if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${ARTIFACT_NAME}" --dir "${DL_DIR}"; then
+            gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir "${DL_DIR}"
           fi
-          DOWNLOADED=$(find /tmp/rsdoctor-baseline -name 'rsdoctor-data.json' -print -quit)
+          DOWNLOADED=$(find "${DL_DIR}" -name 'rsdoctor-data.json' -print -quit)
           if [ -z "${DOWNLOADED}" ]; then
             echo "Baseline rsdoctor-data.json not found in artifact; skipping alert diff."
             echo "baseline_json=" >> "${GITHUB_OUTPUT}"
