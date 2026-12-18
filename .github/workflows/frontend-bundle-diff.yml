@@ -59,51 +59,65 @@ jobs:
         file_path: frontend/build/rsdoctor-data.json
         target_branch: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.event.repository.default_branch }}
 
-    - name: Download baseline Rsdoctor JSON (PR)
+    - name: Resolve baseline Rsdoctor JSON (PR)
       if: github.event_name == 'pull_request'
       env:
         GH_TOKEN: ${{ github.token }}
         TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
       run: |
         set -euo pipefail
-        git fetch origin "${TARGET_BRANCH}"
-
-        WF_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/frontend-bundle-diff.yml" --jq .id)
-        BASE_COMMIT=""
-        RUN_ID=""
-
-        for CANDIDATE in $(git rev-list -n 30 "origin/${TARGET_BRANCH}"); do
-          CANDIDATE_RUN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?head_sha=${CANDIDATE}&status=completed&per_page=5" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success" and .event != "pull_request")] | .[0].id')
-          if [ -n "${CANDIDATE_RUN}" ] && [ "${CANDIDATE_RUN}" != "null" ]; then
-            BASE_COMMIT="${CANDIDATE}"
-            RUN_ID="${CANDIDATE_RUN}"
-            break
-          fi
-        done
-
-        if [ -z "${RUN_ID}" ] || [ "${RUN_ID}" = "null" ]; then
-          echo "No successful baseline workflow run on ${TARGET_BRANCH}; skipping alert diff."
-          echo "baseline_json=" >> "${GITHUB_OUTPUT}"
-          exit 0
-        fi
-
-        SHORT="${BASE_COMMIT:0:10}"
-        ARTIFACT_NAME="rsdoctor-db124db7-${SHORT}"
-
         mkdir -p /tmp/rsdoctor-baseline
-        if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${ARTIFACT_NAME}" --dir /tmp/rsdoctor-baseline; then
-          gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir /tmp/rsdoctor-baseline
+        BASELINE_JSON=/tmp/rsdoctor-baseline/rsdoctor-data.json
+        BASE_COMMIT=""
+        SHORT=""
+
+        ACTION_BASE=$(find "${GITHUB_WORKSPACE}" -type f -path '*/temp-artifact/*/rsdoctor-data.json' 2>/dev/null | head -1)
+        if [ -n "${ACTION_BASE}" ]; then
+          cp "${ACTION_BASE}" "${BASELINE_JSON}"
+          echo "Using rsdoctor-action baseline: ${ACTION_BASE}"
+        else
+          git fetch origin "${TARGET_BRANCH}"
+          WF_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/frontend-bundle-diff.yml" --jq .id)
+          RUN_ID=""
+
+          for CANDIDATE in $(git rev-list -n 30 "origin/${TARGET_BRANCH}"); do
+            CANDIDATE_RUN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${WF_ID}/runs?head_sha=${CANDIDATE}&status=completed&per_page=5" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" and .event != "pull_request")] | .[0].id')
+            if [ -n "${CANDIDATE_RUN}" ] && [ "${CANDIDATE_RUN}" != "null" ]; then
+              BASE_COMMIT="${CANDIDATE}"
+              RUN_ID="${CANDIDATE_RUN}"
+              break
+            fi
+          done
+
+          if [ -z "${RUN_ID}" ] || [ "${RUN_ID}" = "null" ]; then
+            echo "No successful baseline workflow run on ${TARGET_BRANCH}; skipping alert diff."
+            echo "baseline_json=" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          SHORT="${BASE_COMMIT:0:10}"
+          ARTIFACT_NAME="rsdoctor-db124db7-${SHORT}"
+          rm -rf /tmp/rsdoctor-baseline/*
+          if ! gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${ARTIFACT_NAME}" --dir /tmp/rsdoctor-baseline; then
+            gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir /tmp/rsdoctor-baseline
+          fi
+          DOWNLOADED=$(find /tmp/rsdoctor-baseline -name 'rsdoctor-data.json' -print -quit)
+          if [ -z "${DOWNLOADED}" ]; then
+            echo "Baseline rsdoctor-data.json not found in artifact; skipping alert diff."
+            echo "baseline_json=" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          cp "${DOWNLOADED}" "${BASELINE_JSON}"
         fi
 
-        BASELINE_JSON=$(find /tmp/rsdoctor-baseline -name 'rsdoctor-data.json' -print -quit)
-        if [ -z "${BASELINE_JSON}" ]; then
-          echo "Baseline rsdoctor-data.json not found in artifact; skipping alert diff."
-          echo "baseline_json=" >> "${GITHUB_OUTPUT}"
-          exit 0
+        if [ -z "${SHORT}" ]; then
+          git fetch origin "${TARGET_BRANCH}"
+          BASE_COMMIT=$(git rev-parse "origin/${TARGET_BRANCH}")
+          SHORT="${BASE_COMMIT:0:10}"
         fi
 
-        echo "Using baseline JSON: ${BASELINE_JSON} (commit ${SHORT})"
+        echo "baseline_bytes=$(wc -c < "${BASELINE_JSON}")"
         echo "baseline_json=${BASELINE_JSON}" >> "${GITHUB_OUTPUT}"
         echo "baseline_commit=${SHORT}" >> "${GITHUB_OUTPUT}"
       id: rsdoctor_baseline
