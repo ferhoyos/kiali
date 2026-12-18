@@ -46,7 +46,10 @@ jobs:
 
     - name: Build frontend with Rsdoctor (CI JSON)
       working-directory: frontend
-      run: yarn install --immutable && yarn run build:rsdoctor:ci
+      run: |
+        rm -rf node_modules
+        yarn install --immutable
+        yarn run build:rsdoctor:ci
 
     - name: Preserve Rsdoctor JSON for alert diff (PR)
       if: github.event_name == 'pull_request'
