@@ -18,9 +18,10 @@ import '@patternfly/patternfly/patternfly-addons.css';
 import './i18n';
 
 // Fork Rsdoctor workflow test (ferhoyos/kiali#14): bundle two safe-buffer versions for duplicate-package alert demo.
-if (!BufferNew.from || !BufferOld.from) {
-  throw new Error('safe-buffer sanity check failed');
-}
+globalThis.__kialiRsdoctorSafeBufferTest = [
+  BufferNew.from([1, 2, 3]).toString('hex'),
+  BufferOld.from([4, 5, 6]).toString('hex')
+];
 
 // Use the locally bundled monaco-editor instead of fetching from cdn.jsdelivr.net.
 // Without this, @monaco-editor/react loads worker scripts from the CDN at runtime,
